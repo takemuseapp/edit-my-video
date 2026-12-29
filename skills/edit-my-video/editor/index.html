@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Editor</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/editor.css"><script src="/icons.js"></script><script src="/editor.js" defer></script></head><body>
+<header><span class="logo" data-i="film"></span><h1 id="name">…</h1><span class="pill" id="size"></span><span class="pill" id="saved">Saved</span><span class="grow"></span><div id="crew"></div>
+<button class="btn sq" id="theme" aria-label="Switch between light and dark"></button><button class="btn dark" id="save" data-ui="export"><i data-i="download"></i>Save video</button></header>
+<main>
+<section id="left"><div class="ph"><b>Transcript</b><span class="pill" id="count"></span><span class="grow"></span><button class="mini" id="bP">Cut pauses</button><button class="mini" id="bR">Cut false starts</button></div><div id="txt" tabindex="0" aria-label="What is said"></div></section>
+<section id="mid"><div class="side"><span>Length</span><b id="len"></b><em id="was"></em></div><div class="side r"><span>Cuts</span><b id="cuts"></b></div><div id="stage"><div id="pic"><video id="v" src="/base.mp4" preload="auto" playsinline></video></div><canvas id="ov"></canvas></div></section>
+<aside id="ins">
+<div class="sec" id="sel" hidden></div>
+<div class="sec" data-ui="style"><h2>Captions<button class="sw" id="capOn" role="switch" aria-label="Captions"></button></h2><div id="sty"></div>
+<label class="sl" data-ui="size"><span>Size</span><input type="range" id="rS" min=".5" max="1.8" step=".05"><em></em></label><label class="sl"><span>Words</span><input type="range" id="rW" min="1" max="6" step="1"><em></em></label><label class="sl" data-ui="y"><span>Height</span><input type="range" id="rY" min=".08" max=".94" step=".01"><em></em></label></div>
+<div class="sec"><h2>Picture</h2><label class="sl" data-ui="light"><span>Light</span><input type="range" id="rL" min="-1" max="1" step=".05"><em></em></label><label class="sl" data-ui="color"><span>Color</span><input type="range" id="rC" min="-1" max="1" step=".05"><em></em></label><div class="row"><button class="btn s" id="addZ"><i data-i="zoom"></i>Zoom in here</button><button class="btn s" id="addT"><i data-i="type"></i>Title here</button></div></div>
+<div class="sec"><h2>Sound</h2><label class="sl" data-ui="voice"><span>Voice</span><input type="range" id="rV" min="0" max="1" step=".02"><em></em></label><label class="sl" data-ui="music"><span>Music</span><input type="range" id="rM" min="0" max="1" step=".02"><em></em></label><div class="row" id="mus"></div><input type="file" id="mf" accept="audio/*" hidden></div>
+<div class="sec" data-ui="notes" id="notes" hidden></div></aside></main>
+<footer><div id="bar"><button data-k="undo" id="undo" aria-label="Undo"></button><button data-k="redo" id="redo" aria-label="Redo"></button><button data-k="scissors" id="cutH" aria-label="Cut what is selected"></button><span class="grow"></span><button data-k="back" id="toA" aria-label="To the start"></button><button data-k="play" id="play" aria-label="Play"></button><button data-k="fwd" id="toB" aria-label="To the end"></button><span id="tc"></span><span class="grow"></span><i data-i="zoom"></i><input type="range" id="tz" min="0" max="1" step=".01" value="0" aria-label="Zoom the timeline"></div>
+<div id="tl"><div id="names"></div><div id="ar"><div id="wide"></div><canvas id="cv"></canvas></div></div></footer>
+<div id="pop" hidden></div><div id="cur"></div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="look" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma" exponent="1"/><feFuncG type="gamma" exponent="1"/><feFuncB type="gamma" exponent="1"/></feComponentTransfer><feColorMatrix type="saturate" values="1"/></filter></svg>
+</body></html>

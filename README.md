@@ -1,18 +1,36 @@
 # Edit my video
 
-A skill for Claude Code that edits your talking videos. Record yourself, then say:
+A free video editor that Claude works in with you. It opens in your browser, and you watch Claude cut your video, one cursor at a time.
+
+![Claude cuts the pauses, adds captions and a title, then the video is saved](media/editor.gif)
+
+You talk to the camera. You stumble, start again, say "um". Then you tell Claude:
 
 > Edit my video take.mp4
 
-Claude finds every word you said, shows you what it wants to cut, and asks which words should move. After your yes, it makes the finished video.
+The false starts and pauses go, captions come in, and you get a finished video next to your original. The one above went from 26 seconds to 12.
 
-- Cuts mistakes and long pauses
-- Big captions, 2 to 4 words at a time
-- Three animations that land on your words: a tilted box, big words with a pen line, and a number that counts up
-- Zooms, color, small sounds, your music, and the right loudness for posting
-- Your own colors and font, if you want them
+No account, no subscription, no upload. It runs on your computer.
 
-Your original video is never changed. Every step is saved as a new file, so you can always go back. The editing runs on your computer: this skill never uploads your video. Claude does see your words and some still pictures, because that's how it checks its work.
+## What it does
+
+- **Cuts by words.** Click a word, press Cut, and it's gone from the video. Click it again to bring it back.
+- **Finds the mess.** One button cuts the long pauses, another cuts sentences you started twice.
+- **Captions** in four styles. The word being said lights up.
+- **Titles and zooms** that you drag around in the timeline.
+- **Light, color and music**, with the loudness set for posting.
+- **You and Claude in the same edit.** Change something yourself, then ask Claude for the rest. Undo works for both.
+- **Light and dark.** It follows your computer, or press the moon.
+
+| Light | Dark |
+|---|---|
+| ![The editor in light mode](media/light.png) | ![The editor in dark mode](media/dark.png) |
+
+## See it on a laptop
+
+[![The editor on a laptop, with the crew at work](media/laptop.jpg)](media/laptop.mp4)
+
+19 seconds, with sound. Click the picture to play it. It's a recording of this editor, a little faster than real life, without the wait while the video is saved.
 
 ## Install
 
@@ -30,26 +48,56 @@ git clone https://github.com/takemuseapp/edit-my-video
 mkdir -p ~/.claude/skills && cp -R edit-my-video/skills/edit-my-video ~/.claude/skills/
 ```
 
-Then start a new chat.
+Then start a new chat and say "edit my video", with the name of the file.
 
-## What it needs
+**It needs** Python 3.9 or newer and ffmpeg. There is nothing to install with pip or npm.
 
-- Python 3.9 or newer, with numpy
-- ffmpeg that can draw text. On a Mac that's `brew install ffmpeg-full`, because the usual one can't.
-- `whisper-cli` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp), with the `ggml-base.en.bin` model (about 150 MB)
+### Words
 
-Claude checks all of this the first time.
+To know what you said, the editor uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp), which listens on your own computer. On a Mac:
+
+```bash
+brew install ffmpeg whisper-cpp
+```
+
+```bash
+mkdir -p ~/.cache/whisper.cpp && curl -L -o ~/.cache/whisper.cpp/ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
+```
+
+The second one downloads about 150 MB, once. Without it the editor still cuts pauses and does zooms, titles and music, but there are no captions.
+
+## Use it without Claude
+
+```bash
+python3 ~/.claude/skills/edit-my-video/scripts/editor.py open take.mp4
+```
+
+| Key | |
+|---|---|
+| Space | Play or stop |
+| Click or drag over words | Choose them, then cut, zoom or make a title |
+| Backspace | Cut what is chosen |
+| Left, right | A small step. With Shift, one second |
+| Cmd or Ctrl + Z | Undo. With Shift, redo |
+
+## Privacy
+
+- The editor makes no connection to the internet. The page only talks to a small program on your own computer, and other websites can't reach it.
+- It doesn't count or report anything.
+- Claude reads the words of your video and may look at some pictures from it, because that's how it decides what to cut.
+- Your original is only read. The edit is kept in a folder `take-edit` next to it, and every saved video is a new file.
 
 ## Good to know
 
-- English speech only.
-- Tested on Linux with ffmpeg 8. It's written to work on Mac and Windows too, but we haven't tested it there yet. If something breaks, open an issue.
-- We tried it on two talking videos, 8 and 23 seconds long. It takes a few minutes for a short video.
-- Claude can look at pictures and measure sound, but it can't listen to your video. Play it once before you post it.
-- There's no music inside. Bring your own, and check that you may use it online.
+- Tested on a Mac with ffmpeg 9. On Linux with ffmpeg 8 we tested opening a video and cutting pauses. It's written to work on Windows too, but we haven't tried it there. If something breaks, open an issue.
+- The video above, 26 seconds in full HD, took 13 seconds to open and about 17 to save on our Mac. The longest one we tried was a little over 4 minutes, in 720p. Saving it took 39 seconds.
+- Captions are tested in English. With another whisper model it should find other languages, but we haven't checked how well.
+- Claude can't hear your video. Play it once before you post it.
+- There is no music inside. Bring your own, and check that you may use it online.
+- Do you want a tilted box, big words with a pen line, or a number that counts up? Ask Claude for "words that move". That's a second tool in here, and it needs numpy and an ffmpeg that can draw text.
 
 ## License
 
-The code is MIT, so you can use it, change it, and use it for customers. The Inter font inside has its own free license, in `skills/edit-my-video/fonts/OFL.txt`.
+The code is MIT: use it, change it, use it for customers. The Inter font has the SIL Open Font License, in `skills/edit-my-video/fonts/OFL.txt`. The icons are from [Lucide](https://lucide.dev), ISC License, in `skills/edit-my-video/editor/LUCIDE-LICENSE.txt`.
 
-Made by the people behind TakeMuse. Claude is made by Anthropic, and this skill isn't an Anthropic product.
+Made by [TakeMuse](https://takemuse.app/blog). Claude is made by Anthropic, and this isn't an Anthropic product.
