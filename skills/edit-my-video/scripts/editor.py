@@ -121,6 +121,13 @@ def box(l, W, H):
     if l["place"] != "corner": return window(l["place"], W, H)
     w = even(l["width"]*W); return even(l["x"]*W), even(l["y"]*H), w, w if l["round"] else even(w*l["h"]/l["w"])
 
+# ---------- marks: a card with steps, or a frame, an area or a line that points at something. The page draws them ----------
+SHAPES, COLORS = ("frame", "area", "line"), ("green", "red", "yellow")
+def tall(m, W, H):
+    """How high a mark is, as a part of the picture. editor.js has the same sum."""
+    if m["shape"] != "steps": return 0 if m["shape"] == "line" else m["height"]
+    n = len(m["items"]); return m["width"]*(.1+(.15 if m["title"] else 0)+n*.165+(n-1)*.03)*W/H
+
 # ---------- the edit ----------
 def merged(cuts, dur):
     R = []
@@ -139,7 +146,7 @@ class Edit:
     """Every change goes through here, whether it comes from the person or from Claude."""
     def __init__(self, video):
         self.video, self.work, self.lock = video, folder(video), threading.RLock(); self.log, self.back, self.fwd = [], [], []; self.seen = 0; self.busy = None; self.frames = {}
-        self.info = json.loads((self.work/"info.json").read_text(encoding="utf-8")); self.s = json.loads((self.work/"project.json").read_text(encoding="utf-8")); self.session = secrets.token_hex(4); self.s.setdefault("layers", [])
+        self.info = json.loads((self.work/"info.json").read_text(encoding="utf-8")); self.s = json.loads((self.work/"project.json").read_text(encoding="utf-8")); self.session = secrets.token_hex(4); self.s.setdefault("layers", []); self.s.setdefault("marks", [])
     def new(self): self.s["next"] += 1; return self.s["next"]
     def mark(self, by, do, at=None, **k): self.log.append(dict(n=len(self.log)+1, by=by, do=do, at=at, state=self.light(), **k))
     def light(self): return json.loads(json.dumps({k: v for k, v in self.s.items() if k != "words"}))
@@ -268,7 +275,16 @@ class Edit:
             else:
                 x["text"] = str(o.get("text", "")).strip()[:90]; x["y"] = num("y", .04, .9, .11)
                 if not x["text"]: raise Oops("what should the title say?")
+                x["look"] = self.kind(o, "look", ("box", "plain"), "box")
             L.append(x); L.sort(key=lambda z: z["a"]); self.mark(by, op, dict(a=a, b=b), id=x["id"])
+        elif op in ("steps", "mark"):
+            a, b = self.span(o); x = dict(id=self.new(), a=round(a, 3), b=round(b, 3), shape="steps", x=.2, y=.575, width=.6, title="", items=[], now=0) if op == "steps" else dict(id=self.new(), a=round(a, 3), b=round(b, 3), shape="frame", color="green", x=.3, y=.6, width=.4, height=.12)
+            if len(s["marks"]) > 39: raise Oops("40 marks are the most")
+            self.point(x, o, num); s["marks"].append(x); s["marks"].sort(key=lambda z: z["a"]); self.mark(by, op, dict(a=a, b=b), id=x["id"]); said = f"{op} {x['id']}"
+        elif op == "template":
+            old = self.back                         # one step for undo, not ten
+            try: said = self.template(o, by)
+            finally: self.back = old
         elif op == "layer":
             pl = o.get("place", "bottom" if self.info["h"] >= self.info["w"] else "right")
             if pl not in PLACES: raise Oops("place is where the picture goes: "+", ".join(PLACES))
@@ -282,17 +298,18 @@ class Edit:
             if x["b"]-x["a"] < .05: raise Oops("there is no room left here")
             s["layers"].append(x); self.shape(x, o, num); self.mark(by, "layer", dict(a=x["a"], b=x["b"]), id=n); said = f"layer {n}"
         elif op == "change":
-            x = next((x for k in ("zooms", "titles", "layers") for x in s[k] if x["id"] == o.get("id")), None)
-            if not x: raise Oops("no zoom, title or layer with this id")
+            x = next((x for k in ("zooms", "titles", "layers", "marks") for x in s[k] if x["id"] == o.get("id")), None)
+            if not x: raise Oops("no zoom, title, layer or mark with this id")
             if "a" in o or "b" in o: x["a"], x["b"] = (round(v, 3) for v in self.span(dict(a=o.get("a", x["a"]), b=o.get("b", x["b"]))))
             if "place" in x: self.shape(x, o, num)
+            elif "shape" in x: self.point(x, o, num)
             elif "amount" in x: x["amount"] = num("amount", .03, .8, x["amount"])
-            else: x["y"] = num("y", .04, .9, x["y"]); x["text"] = str(o.get("text", x["text"])).strip()[:90] or x["text"]
+            else: x["y"] = num("y", .04, .9, x["y"]); x["text"] = str(o.get("text", x["text"])).strip()[:90] or x["text"]; x["look"] = self.kind(o, "look", ("box", "plain"), x.get("look", "box"))
             self.mark(by, "change", dict(a=x["a"], b=x["b"]), id=x["id"])
         elif op == "remove":
-            n = sum(len(s[k]) for k in ("zooms", "titles", "layers", "cuts"))
-            for k in ("zooms", "titles", "layers", "cuts"): s[k] = [x for x in s[k] if x["id"] != o.get("id")]
-            if n == sum(len(s[k]) for k in ("zooms", "titles", "layers", "cuts")): raise Oops("nothing has this id")
+            n = sum(len(s[k]) for k in ("zooms", "titles", "layers", "marks", "cuts"))
+            for k in ("zooms", "titles", "layers", "marks", "cuts"): s[k] = [x for x in s[k] if x["id"] != o.get("id")]
+            if n == sum(len(s[k]) for k in ("zooms", "titles", "layers", "marks", "cuts")): raise Oops("nothing has this id")
             self.mark(by, "remove")
         elif op == "look":
             for k in ("light", "color"): s["look"][k] = num(k, -1, 1, s["look"][k])
@@ -318,7 +335,40 @@ class Edit:
         else: raise Oops(f"unknown op {op!r}")
         if json.dumps(self.s) != before: self.back = (self.back+[before])[-200:]; self.fwd = []; self.save()
         return said or ("done" if len(self.log) > n0 else "nothing to change")
+    def kind(self, o, k, good, old):
+        if k in o and o[k] not in good: raise Oops(f"{k} is one of: "+", ".join(good))
+        return o.get(k, old)
+    def point(self, x, o, num):
+        """A card with steps, or something that points."""
+        W, H = self.info["w"], self.info["h"]
+        if x["shape"] == "steps":
+            if "title" in o: x["title"] = str(o["title"]).strip()[:40]
+            if "items" in o: x["items"] = [str(t).strip()[:32] for t in o["items"] if str(t).strip()][:7] if isinstance(o["items"], list) else []
+            if not x["items"]: raise Oops('which steps? "items": ["First", "Second"]')
+            x["now"] = int(num("now", 0, len(x["items"]), min(x["now"], len(x["items"]))))
+        else: x["shape"] = self.kind(o, "shape", SHAPES, x["shape"]); x["color"] = self.kind(o, "color", COLORS, x["color"]); x["height"] = round(num("height", .01, 1, x["height"]), 4)
+        x["width"] = round(num("width", .05, 1, x["width"]), 4); k = tall(x, W, H)
+        if x["shape"] == "steps" and k > .9: x["width"] = round(x["width"]*.9/k, 4); k = .9
+        x["x"] = round(max(0, min(1-x["width"], num("x", 0, 1, x["x"]))), 4); x["y"] = round(max(0, min(1-k, num("y", 0, 1, x["y"]))), 4)
+    def template(self, o, by):
+        """Show and explain: one word at a time under the chin, the example on the chest, a big line for every part."""
+        self.kind(o, "name", ("explain",), "explain"); s, W, d = self.s, self.s["words"], self.info["duration"]; parts = o.get("parts") or []; tall_ = self.info["h"] >= self.info["w"]
+        if not isinstance(parts, list) or not all(isinstance(p, dict) and str(p.get("text", "")).strip() and isinstance(p.get("word"), int) and 0 <= p["word"] < len(W) for p in parts): raise Oops('parts look like [{"word": 12, "text": "Say who it is for"}]')
+        parts = sorted(parts, key=lambda p: p["word"]); end = W[int(o["until"])]["end"] if str(o.get("until", "")).isdigit() and int(o["until"]) < len(W) else d; at = [W[p["word"]]["start"] for p in parts]
+        if any(b-a < .3 for a, b in zip(at, at[1:]+[end])): raise Oops("two parts are on top of each other")
+        s["captions"].update(on=True, style="clean", words=1, size=.8, y=.53 if tall_ else .9); self.mark(by, "captions", dict(ui="y"))
+        names = [str(p["text"]).strip()[:32] for p in parts]
+        if parts and at[0] > 1: self.change(dict(op="steps", a=max(0, at[0]-6), b=at[0], title=str(o.get("title", "")), items=names, **({} if tall_ else dict(x=.04, y=.12, width=.3))), by)
+        for i, (a, b) in enumerate(zip(at, at[1:]+[end])): self.change(dict(op="title", a=a, b=b, text=f"{i+1}. {names[i]}", y=.1 if tall_ else .05, look="plain"), by)
+        if o.get("path"):
+            self.change(dict(op="layer", path=o["path"], a=at[0] if at else float(o.get("a", 0)), b=end, place="corner", name=o.get("file", Path(str(o["path"])).stem)), by); self.chest(s["layers"][-1]); self.mark(by, "change", dict(a=s["layers"][-1]["a"], b=s["layers"][-1]["b"]), id=s["layers"][-1]["id"])
+        return "the template is in"
+    def chest(self, l):
+        """In the middle, below the face: like something the person holds up."""
+        W, H = self.info["w"], self.info["h"]; l["place"] = "corner"; l["round"] = False
+        l["width"] = min(.86, .385*H/W*l["w"]/l["h"]) if H >= W else min(.4, .7*H/W*l["w"]/l["h"]); l["x"] = .5-l["width"]/2 if H >= W else .97-l["width"]; l["y"] = .575 if H >= W else .14; self.settle(l)
     def shape(self, x, o, num):
+        if o.get("chest"): self.chest(x)
         if "place" in o:
             if o["place"] not in PLACES: raise Oops("place is where the picture goes: "+", ".join(PLACES))
             if (o["place"] in ("top", "bottom")) != (x["place"] in ("top", "bottom")): x["you"] = .3 if o["place"] in ("top", "bottom") else .5
@@ -415,7 +465,7 @@ class Edit:
         o += [line, "\nfalse starts found: "+(", ".join(f"words {a} to {b}" for a, b in self.repeats()) or "none")]
         lone = [q for q in self.info["sound"] if q[1]-q[0] >= .12 and not any(w["start"] < q[1] and w["end"] > q[0] for w in W)]
         if lone: o.append("sound without a word (um, breath, noise?): "+", ".join(f"{a:.2f}-{b:.2f}" for a, b in lone))
-        for k in ("captions", "zooms", "titles", "layers", "look", "levels", "music", "notes"): o.append(f"{k}: {json.dumps(s[k], ensure_ascii=False)}")
+        for k in ("captions", "zooms", "titles", "layers", "marks", "look", "levels", "music", "notes"): o.append(f"{k}: {json.dumps(s[k], ensure_ascii=False)}")
         o.append(f"last save: {json.dumps(self.busy)}" if self.busy else "not saved yet"); o.append("editor open in the browser: "+("yes" if time.time()-self.seen < 4 else "no")); return "\n".join(o)
 
 # ---------- the server, only for this computer ----------

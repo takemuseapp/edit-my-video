@@ -4,9 +4,10 @@
 <button class="btn sq" id="theme" aria-label="Switch between light and dark"></button><button class="btn dark" id="save" data-ui="export"><i data-i="download"></i>Save video</button></header>
 <main>
 <section id="left"><div class="ph"><b>Transcript</b><span class="pill" id="count"></span><span class="grow"></span><button class="mini" id="bP">Cut pauses</button><button class="mini" id="bR">Cut false starts</button></div><div id="txt" tabindex="0" aria-label="What is said"></div></section>
-<section id="mid"><div class="side"><span>Length</span><b id="len"></b><em id="was"></em></div><div class="side r"><span>Cuts</span><b id="cuts"></b></div><div id="stage"><div id="pic"><div id="cam"><video id="v" src="/base.mp4" preload="auto" playsinline></video></div></div><div id="lay"></div><canvas id="ov"></canvas></div></section>
+<section id="mid"><div class="side"><span>Length</span><b id="len"></b><em id="was"></em></div><div class="side r"><span>Cuts</span><b id="cuts"></b></div><div id="stage"><div id="pic"><div id="cam"><video id="v" src="/base.mp4" preload="auto" playsinline></video></div></div><div id="lay"></div><canvas id="ov"></canvas><div id="mk"></div></div></section>
 <aside id="ins">
 <div class="sec" id="sel" hidden></div>
+<div class="sec" data-ui="template"><h2>Show and explain</h2><button id="tpl"><i class="d"><b></b></i><span><b>Use this template</b>You talk, your example sits below your face</span></button><div class="row three"><button class="btn s" id="addP">Part</button><button class="btn s" id="addS">Steps</button><button class="btn s" id="addM">Mark</button></div></div>
 <div class="sec" data-ui="style"><h2>Captions<button class="sw" id="capOn" role="switch" aria-label="Captions"></button></h2><div id="sty"></div>
 <label class="sl" data-ui="size"><span>Size</span><input type="range" id="rS" min=".5" max="1.8" step=".05"><em></em></label><label class="sl"><span>Words</span><input type="range" id="rW" min="1" max="6" step="1"><em></em></label><label class="sl" data-ui="y"><span>Height</span><input type="range" id="rY" min=".08" max=".94" step=".01"><em></em></label></div>
 <div class="sec" data-ui="layers"><h2>Split screen and layers</h2><div class="pl" id="addL"></div><input type="file" id="lf" accept="image/*,video/*" hidden></div>

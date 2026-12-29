@@ -53,7 +53,11 @@ You can send one change or a list `[{…}, {…}]`. The user sees each one happe
 | Split screen: a picture or video in one half, the person in the other | `{"op":"layer","path":"cake.mp4","words":[17,24],"place":"bottom"}`, places `top`, `bottom`, `left`, `right` |
 | A small picture or video on top | `{"op":"layer","path":"logo.png","all":true,"place":"corner","x":0.7,"y":0.05,"width":0.25,"round":true}` |
 | Something over the whole picture | `{"op":"layer","path":"clip.mp4","a":3.2,"b":5,"place":"full"}` |
-| Change or remove a zoom, title, layer or cut | `{"op":"change","id":7,"amount":0.2}`, `{"op":"remove","id":7}` |
+| Change or remove a zoom, title, layer, card, mark or cut | `{"op":"change","id":7,"amount":0.2}`, `{"op":"remove","id":7}` |
+| The template "show and explain" in one go | `{"op":"template","name":"explain","title":"Why it works","path":"example.mp4","parts":[{"word":21,"text":"The fight"},{"word":44,"text":"The answer"}],"until":90}` |
+| A big line without a box | `{"op":"title","words":[21,43],"text":"1. The fight","y":0.1,"look":"plain"}` |
+| A card with steps | `{"op":"steps","words":[0,20],"title":"Why it works","items":["The fight","The answer"],"now":0,"x":0.2,"y":0.56,"width":0.6}`, `now` 2 lights up only step 2 |
+| Point at something | `{"op":"mark","words":[24,30],"shape":"frame","color":"green","x":0.4,"y":0.66,"width":0.2,"height":0.06}`, shapes `frame`, `area`, `line`, colors `green`, `red`, `yellow` |
 | Light and color, from -1 to 1 | `{"op":"look","light":0.15,"color":0.2}` |
 | Music from a file | `{"op":"music","path":"song.mp3"}`, and `{"op":"levels","voice":1,"music":0.35}` |
 | Leave a note on the screen | `{"op":"note","text":"…","by":"Checker"}`, then `{"op":"note_done","id":9}` |
@@ -63,6 +67,8 @@ You can send one change or a list `[{…}, {…}]`. The user sees each one happe
 `y` is the height in the picture: 0 is the top, 1 the bottom.
 
 More for a layer, also with `change`. A file name without a folder is looked up next to the video. `"you"` moves the person inside their half and `"pos"` the layer inside its own (0 is top or left, 1 bottom or right), `"whole":true` shows all of it with edges, `"start"` is where a video begins in seconds, `"loud"` its sound from 0 (silent, the default) to 1, `"front":true` brings it to the front. With only `"a"`, a video stays as long as it is and a picture 4 seconds. In a split above or below, the captions go to the line in the middle by themselves. There is one split at a time: the newest one wins.
+
+**Show and explain** is for somebody who talks about an example: a video, a screenshot, a product. The example sits below the face as if they were holding it, every part gets a big line at the top, the words come one at a time under the chin, and the card with all parts is on screen before part 1. Cut the false starts first. Then find the words where a new part begins, and name each part in three words or less, with their own words. `until` is the last word that still talks about the example. `path` can wait: without it everything else is set up, and the user picks the file in the editor. Afterwards look at a picture: the example and the words must not cover the mouth. If the face sits low, move both down with `y`. When they say "here" or "this", put a mark on that spot of the example, for as long as they talk about it.
 
 If the user asked you to edit the video, start: cut false starts, cut pauses, correct words that are clearly wrong, turn captions on. Everything can be undone, so you don't have to ask first. If they asked for one thing, do only that.
 

@@ -21,6 +21,7 @@ No account, no subscription, no upload. It runs on your computer.
 - **Captions** in four styles. In the yellow one, the word being said lights up.
 - **Titles and zooms** that you drag around in the timeline.
 - **Split screen.** You on one half, a picture or a second video on the other. Above, below, left or right.
+- **Show and explain.** A ready template: you talk, your example sits below your face as if you were holding it, and every part gets its own title. Add a card with the steps, and frames to point at things.
 - **Layers.** Put a logo, a photo or a small video on top, drag it where you want it, and move it in the timeline.
 - **Light, color and music**, with the loudness set for posting.
 - **You and Claude in the same edit.** Change something yourself, then ask Claude for the rest. Undo works for both.
@@ -33,6 +34,10 @@ No account, no subscription, no upload. It runs on your computer.
 Tell Claude "show cake.mp4 below me when I talk about the bread shop", and it lands on the right words:
 
 ![A split screen: the person above, a cake below, the captions on the line between them](media/split.png)
+
+Or say "use the show and explain template with reel.mp4". Claude finds where each part begins and names it:
+
+![The template: a card with three steps, then the example below the face with a green frame, then with a red area](media/template.jpg)
 
 ## See it on a laptop
 
