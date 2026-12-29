@@ -359,7 +359,7 @@ def serve(video):
                 if u.path == "/" and q.get("key") and secrets.compare_digest(q["key"][0], key) and self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}"): return self.out(303, "", "text/plain", Location="/", Set_Cookie=f"editor{port}={key}; HttpOnly; SameSite=Strict; Path=/")
                 if not self.allowed(): return self.out(403, "Open the editor with the link Claude gave you.", "text/plain")
                 if u.path == "/": return self.file(UI/"index.html", "text/html; charset=utf-8")
-                if u.path in ("/editor.css", "/editor.js", "/icons.js", "/inter.woff2"): return self.file(UI/u.path[1:], {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "woff2": "font/woff2"}[u.path.rsplit(".", 1)[1]])
+                if u.path in ("/editor.css", "/editor.js", "/icons.js", "/inter.woff2", "/logo.svg", "/logo-dark.svg"): return self.file(UI/u.path[1:], {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "woff2": "font/woff2", "svg": "image/svg+xml"}[u.path.rsplit(".", 1)[1]])
                 if u.path in ("/base.mp4", "/strip.jpg", "/music.m4a"): return self.file(E.work/u.path[1:])
                 if u.path == "/saved.mp4" and getattr(E, "last", None): return self.file(E.last)
                 if u.path == "/api/all": return self.out(200, dict(session=E.session, info={k: v for k, v in E.info.items() if k != "video"}, name=E.video.stem, state=E.s, n=len(E.log), pauses=E.pauses()))

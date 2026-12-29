@@ -1,6 +1,8 @@
+<a href="https://takemuse.app"><picture><source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg"><img src="media/logo-light.svg" alt="takemuse.app" height="40"></picture></a>
+
 # Edit my video
 
-A free video editor that Claude works in with you. It opens in your browser, and you watch Claude cut your video, one cursor at a time.
+A free video editor made by [takeMuse.app](https://takemuse.app) that Claude works in with you. It opens in your browser, and you watch Claude cut your video, one cursor at a time.
 
 ![Claude cuts the pauses, adds captions and a title, then the video is saved](media/editor.gif)
 
@@ -100,4 +102,8 @@ python3 ~/.claude/skills/edit-my-video/scripts/editor.py open take.mp4
 
 The code is MIT: use it, change it, use it for customers. The Inter font has the SIL Open Font License, in `skills/edit-my-video/fonts/OFL.txt`. The icons are from [Lucide](https://lucide.dev), ISC License, in `skills/edit-my-video/editor/LUCIDE-LICENSE.txt`.
 
-Made by [TakeMuse](https://takemuse.app/blog). Claude is made by Anthropic, and this isn't an Anthropic product.
+The takeMuse name and logo are ours and not part of the MIT license.
+
+<a href="https://takemuse.app"><picture><source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg"><img src="media/logo-light.svg" alt="Made by takemuse.app" height="32"></picture></a>
+
+Made by [takeMuse.app](https://takemuse.app). Claude is made by Anthropic, and this isn't an Anthropic product.
