@@ -1,4 +1,4 @@
-<a href="https://takemuse.app"><picture><source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg"><img src="media/logo-light.svg" alt="takemuse.app" height="40"></picture></a>
+<a href="https://www.instagram.com/takemuse.app/"><picture><source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg"><img src="media/logo-light.svg" alt="takemuse.app on Instagram" height="40"></picture></a>
 
 # Edit my video
 
@@ -36,9 +36,9 @@ Tell Claude "show cake.mp4 below me when I talk about the bread shop", and it la
 
 ## See it on a laptop
 
-[![The editor on a laptop, with the crew at work](media/laptop.jpg)](media/laptop.mp4)
+https://github.com/user-attachments/assets/144c0f25-482e-4dbf-8ed6-4c523546c036
 
-19 seconds, with sound. Click the picture to play it. It's a recording of this editor, a little faster than real life, without the wait while the video is saved.
+19 seconds, with sound. It's a recording of this editor, a little faster than real life, without the wait while the video is saved.
 
 ## Install
 
