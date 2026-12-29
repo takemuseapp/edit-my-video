@@ -1,7 +1,7 @@
 ---
 name: edit-my-video
 description: >-
-  Edits a video of somebody talking, in a real editor that opens in the browser on this computer. Claude and the user work in the same edit: cut false starts and pauses, add captions, titles, zooms, light, color and music, then save a finished video. Every change Claude makes is shown with a cursor. Free, no account, nothing is uploaded. Use it when the user says "edit my video", "edit this take", "cut the pauses", "add captions", "open the editor", "make this ready to post", or names a recording of somebody talking, even if they ask for only one of these steps. Not for making a video from nothing, and not for screen recordings without speech.
+  Edits a video of somebody talking, in a real editor that opens in the browser on this computer. Claude and the user work in the same edit: cut false starts and pauses, add captions, titles, zooms, a split screen, pictures and videos on top, light, color and music, then save a finished video. Every change Claude makes is shown with a cursor. Free, no account, nothing is uploaded. Use it when the user says "edit my video", "edit this take", "cut the pauses", "add captions", "open the editor", "make this ready to post", or names a recording of somebody talking, even if they ask for only one of these steps. Not for making a video from nothing, and not for screen recordings without speech.
 ---
 
 # Edit my video
@@ -50,7 +50,10 @@ You can send one change or a list `[{…}, {…}]`. The user sees each one happe
 | Captions | `{"op":"captions","style":"yellow","words":3,"size":1,"y":0.74}`, styles `clean`, `yellow`, `box`, `serif`, or `"on":false` |
 | Zoom in | `{"op":"zoom","words":[19,24],"amount":0.15}` |
 | Title | `{"op":"title","words":[0,6],"text":"A shop without bread?!","y":0.11}` |
-| Change or remove a zoom, title or cut | `{"op":"change","id":7,"amount":0.2}`, `{"op":"remove","id":7}` |
+| Split screen: a picture or video in one half, the person in the other | `{"op":"layer","path":"cake.mp4","words":[17,24],"place":"bottom"}`, places `top`, `bottom`, `left`, `right` |
+| A small picture or video on top | `{"op":"layer","path":"logo.png","all":true,"place":"corner","x":0.7,"y":0.05,"width":0.25,"round":true}` |
+| Something over the whole picture | `{"op":"layer","path":"clip.mp4","a":3.2,"b":5,"place":"full"}` |
+| Change or remove a zoom, title, layer or cut | `{"op":"change","id":7,"amount":0.2}`, `{"op":"remove","id":7}` |
 | Light and color, from -1 to 1 | `{"op":"look","light":0.15,"color":0.2}` |
 | Music from a file | `{"op":"music","path":"song.mp3"}`, and `{"op":"levels","voice":1,"music":0.35}` |
 | Leave a note on the screen | `{"op":"note","text":"…","by":"Checker"}`, then `{"op":"note_done","id":9}` |
@@ -58,6 +61,8 @@ You can send one change or a list `[{…}, {…}]`. The user sees each one happe
 | Save the video | `{"op":"export"}` |
 
 `y` is the height in the picture: 0 is the top, 1 the bottom.
+
+More for a layer, also with `change`. A file name without a folder is looked up next to the video. `"you"` moves the person inside their half and `"pos"` the layer inside its own (0 is top or left, 1 bottom or right), `"whole":true` shows all of it with edges, `"start"` is where a video begins in seconds, `"loud"` its sound from 0 (silent, the default) to 1, `"front":true` brings it to the front. With only `"a"`, a video stays as long as it is and a picture 4 seconds. In a split above or below, the captions go to the line in the middle by themselves. There is one split at a time: the newest one wins.
 
 If the user asked you to edit the video, start: cut false starts, cut pauses, correct words that are clearly wrong, turn captions on. Everything can be undone, so you don't have to ask first. If they asked for one thing, do only that.
 
@@ -67,7 +72,8 @@ Then look at what is left with your own judgment:
 - A sound without a word can be an "um", or a word nobody recognized. Ask the user if you can't tell.
 - Two or three zooms are plenty, on the words that matter. One title in the first seconds, with a reason to keep watching.
 - Captions must not cover the face. Look at a picture of the video before you choose `y`: `ffmpeg -ss 2 -i VIDEO -frames:v 1 look.png` in a temporary folder.
-- Don't look for music yourself. Use a file the user names, and remind them to check that they may use it online.
+- Use a split screen where the words talk about the thing you show. The face must stay whole in its half: ask the user to look, or check a picture of the saved video, and correct it with `you`.
+- Only use pictures, videos and music from files the user names, don't look for them yourself. Remind the user to check that they may use them online.
 
 ## 4. Save it
 

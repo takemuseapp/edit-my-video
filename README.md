@@ -20,6 +20,8 @@ No account, no subscription, no upload. It runs on your computer.
 - **Finds the mess.** One button cuts the long pauses, another cuts sentences you started twice.
 - **Captions** in four styles. In the yellow one, the word being said lights up.
 - **Titles and zooms** that you drag around in the timeline.
+- **Split screen.** You on one half, a picture or a second video on the other. Above, below, left or right.
+- **Layers.** Put a logo, a photo or a small video on top, drag it where you want it, and move it in the timeline.
 - **Light, color and music**, with the loudness set for posting.
 - **You and Claude in the same edit.** Change something yourself, then ask Claude for the rest. Undo works for both.
 - **Light and dark.** It follows your computer, or press the moon.
@@ -27,6 +29,10 @@ No account, no subscription, no upload. It runs on your computer.
 | Light | Dark |
 |---|---|
 | ![The editor in light mode](media/light.png) | ![The editor in dark mode](media/dark.png) |
+
+Tell Claude "show cake.mp4 below me when I talk about the bread shop", and it lands on the right words:
+
+![A split screen: the person above, a cake below, the captions on the line between them](media/split.png)
 
 ## See it on a laptop
 
@@ -66,7 +72,7 @@ brew install ffmpeg whisper-cpp
 mkdir -p ~/.cache/whisper.cpp && curl -L -o ~/.cache/whisper.cpp/ggml-base.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin
 ```
 
-The second one downloads about 150 MB, once. Without it the editor still cuts pauses and does zooms, titles and music, but there are no captions.
+The second one downloads about 150 MB, once. Without it the editor still cuts pauses and does zooms, titles, split screen and music, but there are no captions.
 
 ## Use it without Claude
 

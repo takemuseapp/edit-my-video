@@ -41,15 +41,19 @@ def pcm(p, rate, ch=1):
     if sys.byteorder == "big": a.byteswap()
     return a
 
-def prepare(video, work, say=print):
-    """A steady copy to work with. The original is only read."""
-    v, dur = probe(video); a, b = map(int, v["avg_frame_rate"].split("/")); fps = min([24, 25, 30, 50, 60], key=lambda x: abs(x - a/max(b, 1)))
+def steady(v, fps, say=print):
+    """The picture steps for every video that comes in: even speed, normal colors, at most 1080 on the short side."""
     vf = [f"fps={fps}"]
     if v.get("color_transfer") in ("smpte2084", "arib-std-b67"):
         if " zscale " in run(tool("ffmpeg"), "-hide_banner", "-filters").stdout.decode(): vf.append("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv")
         else: say("NOTE: this is an HDR video and this ffmpeg can't convert it, so the colors may look pale")
     vf += ["scale='if(gt(iw,ih),-2,min(iw,1080))':'if(gt(iw,ih),min(ih,1080),-2)'", "setsar=1", "format=yuv420p"]
-    say("Making a working copy ..."); ff("-i", video, "-map", "0:v:0", "-map", "0:a:0", "-vf", ",".join(vf), "-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:v", "libx264", "-crf", "15", "-preset", "veryfast", "-g", str(fps//2), "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", work/"base.mp4")
+    return ",".join(vf)
+
+def prepare(video, work, say=print):
+    """A steady copy to work with. The original is only read."""
+    v, dur = probe(video); a, b = map(int, v["avg_frame_rate"].split("/")); fps = min([24, 25, 30, 50, 60], key=lambda x: abs(x - a/max(b, 1)))
+    say("Making a working copy ..."); ff("-i", video, "-map", "0:v:0", "-map", "0:a:0", "-vf", steady(v, fps, say), "-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:v", "libx264", "-crf", "15", "-preset", "veryfast", "-g", str(fps//2), "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", work/"base.mp4")
     b, dur = probe(work/"base.mp4"); frames = int(b.get("nb_frames") or dur*fps); dur = frames/fps
     n = min(240, max(8, math.ceil(dur))); th = 96*int(b["height"])//int(b["width"])//2*2
     ff("-i", work/"base.mp4", "-an", "-vf", f"fps={n/dur:.6f}:start_time=0,scale=96:{th},tile={n}x1", "-frames:v", "1", "-q:v", "4", work/"strip.jpg")
@@ -105,6 +109,18 @@ def listen(work, e, dur, say):
         out.append(dict(text=w["text"], start=w["start"], end=round(max(end, w["start"]+.04), 2), sure=round(w["p"], 2)))
     return out, sec, ""
 
+# ---------- layers: a second picture or video, as half of the screen, small on top, or over everything ----------
+HALF = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}   # where the layer is: where the person goes
+PLACES = (*HALF, "corner", "full")
+def window(place, W, H):
+    a, b = H//4*2, W//4*2
+    return {"top": (0, 0, W, a), "bottom": (0, a, W, H-a), "left": (0, 0, b, H), "right": (b, 0, W-b, H), "full": (0, 0, W, H)}[place]
+def even(x): return math.floor(x/2+.5)*2
+def box(l, W, H):
+    """Left, top, width and height of a layer in the picture. editor.js has the same sums."""
+    if l["place"] != "corner": return window(l["place"], W, H)
+    w = even(l["width"]*W); return even(l["x"]*W), even(l["y"]*H), w, w if l["round"] else even(w*l["h"]/l["w"])
+
 # ---------- the edit ----------
 def merged(cuts, dur):
     R = []
@@ -123,7 +139,7 @@ class Edit:
     """Every change goes through here, whether it comes from the person or from Claude."""
     def __init__(self, video):
         self.video, self.work, self.lock = video, folder(video), threading.RLock(); self.log, self.back, self.fwd = [], [], []; self.seen = 0; self.busy = None; self.frames = {}
-        self.info = json.loads((self.work/"info.json").read_text(encoding="utf-8")); self.s = json.loads((self.work/"project.json").read_text(encoding="utf-8")); self.session = secrets.token_hex(4)
+        self.info = json.loads((self.work/"info.json").read_text(encoding="utf-8")); self.s = json.loads((self.work/"project.json").read_text(encoding="utf-8")); self.session = secrets.token_hex(4); self.s.setdefault("layers", [])
     def new(self): self.s["next"] += 1; return self.s["next"]
     def mark(self, by, do, at=None, **k): self.log.append(dict(n=len(self.log)+1, by=by, do=do, at=at, state=self.light(), **k))
     def light(self): return json.loads(json.dumps({k: v for k, v in self.s.items() if k != "words"}))
@@ -137,6 +153,35 @@ class Edit:
         a, b = float(o["a"]), float(o["b"])
         if not (math.isfinite(a) and math.isfinite(b) and -.01 <= a < b <= d+.05): raise Oops(f"times go from 0 to {d}")
         return max(0, a), min(d, b)
+    def later(self, a, sec):
+        """The moment in the original that comes this many seconds later in the finished video."""
+        t = a
+        for x, y in kept(self.s["cuts"], self.info["duration"]):
+            if y <= a: continue
+            x = max(x, a)
+            if y-x >= sec: return x+sec
+            sec -= y-x; t = y
+        return t
+    def media(self, p, n):
+        """Gets a picture or a video ready to lie on top. The file itself is only read."""
+        p = p if p.is_absolute() else self.video.parent/p
+        if not p.is_file(): raise Oops(f"file not found: {p}")
+        try: j = json.loads(run(tool("ffprobe"), "-v", "error", "-show_streams", "-show_format", "-of", "json", p).stdout)
+        except Oops: raise Oops(f"{p.name} is not a picture or video I can read")
+        v = next((x for x in j["streams"] if x["codec_type"] == "video" and not x.get("disposition", {}).get("attached_pic")), None); kind = j["format"].get("format_name", "")
+        if not v: raise Oops(f"there is no picture in {p.name}")
+        if kind == "image2" or kind.endswith("_pipe") or float(j["format"].get("duration") or 0) < .1:
+            px = v.get("pix_fmt", ""); alpha = px == "pal8" or px.startswith(("yuva", "rgba", "bgra", "argb", "abgr", "ya", "gbrap")); f = f"L{n}."+("png" if alpha else "jpg")
+            ff("-i", p, "-frames:v", "1", "-update", "1", "-vf", "scale='if(gt(iw,ih),min(iw,2400),-2)':'if(gt(iw,ih),-2,min(ih,2400))',"+("format=rgba" if alpha else "format=yuvj444p"), *([] if alpha else ["-q:v", "2"]), self.work/f); extra = dict(kind="picture", clear=bool(alpha))
+        else:
+            f = f"L{n}.mp4"; snd = any(x["codec_type"] == "audio" for x in j["streams"]); fps = self.info["fps"]
+            ff("-i", p, "-map", "0:v:0", *(["-map", "0:a:0", "-af", "aresample=48000:async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "192k"] if snd else []), "-t", "900", "-vf", steady(v, fps, lambda m: None), "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-g", str(max(2, fps//2)), "-movflags", "+faststart", self.work/f)
+            extra = dict(kind="video", clear=False, sound=snd, gain=round(max(-20, min(20, self.lufs(self.work/"base.mp4")-self.lufs(self.work/f))), 1) if snd else 0)
+        q = json.loads(run(tool("ffprobe"), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,duration", "-of", "json", self.work/f).stdout)["streams"][0]
+        return dict(file=f, w=int(q["width"]), h=int(q["height"]), len=round(float(q.get("duration") or 0), 2) if extra["kind"] == "video" else 0, **extra)
+    def settle(self, l):
+        """A small layer always stays inside the picture."""
+        W, H = self.info["w"], self.info["h"]; k = W/H*(1 if l["round"] else l["h"]/l["w"]); l["width"] = round(min(l["width"], .98/k), 4); l["x"] = round(max(0, min(1-l["width"], l["x"])), 4); l["y"] = round(max(0, min(1-l["width"]*k, l["y"])), 4)
     def pauses(self, over=.35):
         """Quiet stretches between two words. A sound nobody recognized is never cut away silently."""
         d, W, S = self.info["duration"], self.s["words"], self.info["sound"]; edges = [[w["start"], w["end"]] for w in W]+[s for s in S if s[1]-s[0] >= .12]; out, p = [], None
@@ -224,17 +269,30 @@ class Edit:
                 x["text"] = str(o.get("text", "")).strip()[:90]; x["y"] = num("y", .04, .9, .11)
                 if not x["text"]: raise Oops("what should the title say?")
             L.append(x); L.sort(key=lambda z: z["a"]); self.mark(by, op, dict(a=a, b=b), id=x["id"])
+        elif op == "layer":
+            pl = o.get("place", "bottom" if self.info["h"] >= self.info["w"] else "right")
+            if pl not in PLACES: raise Oops("place is where the picture goes: "+", ".join(PLACES))
+            if not o.get("path"): raise Oops('which file? "path": "photo.jpg"')
+            if len(s["layers"]) > 23: raise Oops("24 layers are the most")
+            if o.get("all"): a, b = 0, d
+            elif "words" in o or "b" in o: a, b = self.span(o)
+            else: a, b = self.span(dict(a=o.get("a", 0), b=d))[0], None
+            n = self.new(); wide = self.info["w"] > self.info["h"]; x = dict(id=n, a=round(a, 3), b=0, name=str(o.get("name") or Path(str(o["path"])).stem)[:60], place=pl, x=.69 if wide else .57, y=.06, width=.28 if wide else .38, round=False, whole=False, pos=.5, you=.3 if pl in ("top", "bottom") else .5, loud=0, start=0)
+            x.update(self.media(Path(str(o["path"])).expanduser(), n)); x["b"] = round(self.later(a, x["len"] or 4) if b is None else b, 3)
+            if x["b"]-x["a"] < .05: raise Oops("there is no room left here")
+            s["layers"].append(x); self.shape(x, o, num); self.mark(by, "layer", dict(a=x["a"], b=x["b"]), id=n); said = f"layer {n}"
         elif op == "change":
-            x = next((x for k in ("zooms", "titles") for x in s[k] if x["id"] == o.get("id")), None)
-            if not x: raise Oops("no zoom or title with this id")
+            x = next((x for k in ("zooms", "titles", "layers") for x in s[k] if x["id"] == o.get("id")), None)
+            if not x: raise Oops("no zoom, title or layer with this id")
             if "a" in o or "b" in o: x["a"], x["b"] = (round(v, 3) for v in self.span(dict(a=o.get("a", x["a"]), b=o.get("b", x["b"]))))
-            if "amount" in x: x["amount"] = num("amount", .03, .8, x["amount"])
+            if "place" in x: self.shape(x, o, num)
+            elif "amount" in x: x["amount"] = num("amount", .03, .8, x["amount"])
             else: x["y"] = num("y", .04, .9, x["y"]); x["text"] = str(o.get("text", x["text"])).strip()[:90] or x["text"]
             self.mark(by, "change", dict(a=x["a"], b=x["b"]), id=x["id"])
         elif op == "remove":
-            n = sum(len(s[k]) for k in ("zooms", "titles", "cuts"))
-            for k in ("zooms", "titles", "cuts"): s[k] = [x for x in s[k] if x["id"] != o.get("id")]
-            if n == sum(len(s[k]) for k in ("zooms", "titles", "cuts")): raise Oops("nothing has this id")
+            n = sum(len(s[k]) for k in ("zooms", "titles", "layers", "cuts"))
+            for k in ("zooms", "titles", "layers", "cuts"): s[k] = [x for x in s[k] if x["id"] != o.get("id")]
+            if n == sum(len(s[k]) for k in ("zooms", "titles", "layers", "cuts")): raise Oops("nothing has this id")
             self.mark(by, "remove")
         elif op == "look":
             for k in ("light", "color"): s["look"][k] = num(k, -1, 1, s["look"][k])
@@ -260,6 +318,16 @@ class Edit:
         else: raise Oops(f"unknown op {op!r}")
         if json.dumps(self.s) != before: self.back = (self.back+[before])[-200:]; self.fwd = []; self.save()
         return said or ("done" if len(self.log) > n0 else "nothing to change")
+    def shape(self, x, o, num):
+        if "place" in o:
+            if o["place"] not in PLACES: raise Oops("place is where the picture goes: "+", ".join(PLACES))
+            if (o["place"] in ("top", "bottom")) != (x["place"] in ("top", "bottom")): x["you"] = .3 if o["place"] in ("top", "bottom") else .5
+            x["place"] = o["place"]
+        for k in ("round", "whole"):
+            if k in o: x[k] = bool(o[k])
+        for k, lo in (("x", 0), ("y", 0), ("width", .08), ("pos", 0), ("you", 0), ("loud", 0)): x[k] = num(k, lo, 1, x[k])
+        x["start"] = round(num("start", 0, max(0, x["len"]-.2), x["start"]), 2); self.settle(x)
+        if o.get("front"): L = self.s["layers"]; L.remove(x); L.append(x)
     def save(self): write(self.work/"project.json", self.s)
     def music(self, p):
         p = p if p.is_absolute() else self.video.parent/p
@@ -285,21 +353,47 @@ class Edit:
         mix = f"[0:a]volume={lv['voice']:.3f}[v]"; inp = ["-i", "voice.wav"]
         if mus: inp += ["-stream_loop", "-1", "-i", "../music.m4a"]; mix += f";[1:a]volume={s['music']['gain']:.1f}dB,volume={lv['music']**2:.4f},atrim=0:{dur:.3f},afade=t=in:d=0.2,afade=t=out:st={max(0, dur-.9):.3f}:d=0.9[m];[v][m]amix=inputs=2:duration=first:normalize=0[o]"
         else: mix += ";[v]anull[o]"
-        ff(*inp, "-filter_complex", mix, "-map", "[o]", "-c:a", "pcm_f32le", "-t", f"{dur:.3f}", "mix.wav", cwd=t); g = -14-self.lufs(t/"mix.wav") if lv["voice"] or mus else 0
+        new = lambda r: sum(max(0, min(r*f, b)-a) for a, b in K); ends = [0]
+        for a, b in K: ends.append(ends[-1]+b-a)
+        near = lambda x, way: next((e for e in ends if 0 < (x-e)*way < .15*f), x)      # a layer never starts or ends a blink beside a cut
+        lay = [(l, round(near(new(l["a"]), 1)), round(near(new(l["b"]), -1))) for l in sorted(s["layers"], key=lambda l: l["place"] == "corner")]; lay = [q for q in lay if q[2] > q[1] and (self.work/q[0]["file"]).exists()]; loud = [q for q in lay if q[0].get("sound") and q[0]["loud"] > 0]
+        if loud:                                # the sound of a layer joins the voice
+            mix = mix[:-3]+"[o0]"; k = inp.count("-i")
+            for i, (l, a, b) in enumerate(loud): inp += ["-ss", f"{l['start']:.3f}", "-t", f"{(b-a)/f:.3f}", "-i", "../"+l["file"]]; mix += f";[{k+i}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={l['gain']:.1f}dB,volume={l['loud']:.3f},afade=t=in:d=0.02,adelay={round(a*1000/f)}:all=1[x{i}]"
+            mix += ";[o0]"+"".join(f"[x{i}]" for i in range(len(loud)))+f"amix=inputs={len(loud)+1}:duration=first:normalize=0[o]"
+        ff(*inp, "-filter_complex", mix, "-map", "[o]", "-c:a", "pcm_f32le", "-t", f"{dur:.3f}", "mix.wav", cwd=t); g = -14-self.lufs(t/"mix.wav") if lv["voice"] or mus or loud else 0
         lines = []
         for i, (at, pic) in enumerate(plan): lines += [f"file 'c{int(pic)}.png'", f"duration {max(.001, (plan[i+1][0] if i+1 < len(plan) else dur+.2)-at):.5f}"]
         (t/"list.txt").write_text("ffconcat version 1.0\n"+"\n".join(lines+[f"file 'c{int(plan[-1][1])}.png'"])+"\n")
         c, l = 1+.9*s["look"]["color"]*(1 if s["look"]["color"] < 0 else .5), 1/(1+.35*s["look"]["light"]); V = ["select='"+"+".join(f"between(n\\,{a}\\,{b-1})" for a, b in K)+"'", f"setpts=N/{f}/TB"]
         if abs(l-1) > .004: V.append("format=gbrp,lutrgb="+":".join(f"{x}='255*pow(val/255\\,{l:.4f})'" for x in "rgb")+",format=yuv420p")
         if abs(c-1) > .004: V.append(f"lutyuv=u='clip(128+(val-128)*{c:.4f}\\,16\\,240)':v='clip(128+(val-128)*{c:.4f}\\,16\\,240)'")
-        new = lambda r: sum(max(0, min(r*f, b)-a) for a, b in K); Z = []
+        Z = []
         for z in s["zooms"]:
             a, b = new(z["a"]), new(z["b"]); r = .18*f
             if b-a > 2: Z.append(f"{z['amount']:.3f}*clip((on-{a:.1f})/{r:.1f}\\,0\\,1)*(2-clip((on-{a:.1f})/{r:.1f}\\,0\\,1))*clip(({b:.1f}-on)/{r:.1f}\\,0\\,1)")
         if Z: V.append(f"zoompan=z='1+{'+'.join(Z)}':x='(iw-iw/zoom)*0.5':y='(ih-ih/zoom)*{FACE}':d=1:s={w}x{h}:fps={f}")
-        (t/"graph.txt").write_text("[0:v]"+",".join(V)+f"[a];[1:v]format=rgba,fps={f},scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[c];[a][c]overlay=0:0:eof_action=repeat:format=yuv420,format=yuv420p[o]")
+        G, more, k = ["[0:v]"+",".join(V)+"[a]"], [], 3; cur = "a"; when = {}; half = [i for i, q in enumerate(lay) if q[0]["place"] in HALF]
+        for i, (l, a, b) in enumerate(lay): when[i] = f"between(n,{a},{b-1})"+"".join(f"*not(between(n,{lay[j][1]},{lay[j][2]-1}))" for j in half if i in half and j > i)   # one split at a time, the front one wins
+        if half: G.append(f"[a]split={len(half)+1}[a0]"+"".join(f"[n{i}]" for i in half)); cur = "a0"
+        for i in half:                          # the person moves into the other half
+            l = lay[i][0]; x2, y2, w2, h2 = window(HALF[l["place"]], w, h); G.append(f"[n{i}]crop={w2}:{h2}:{int((w-w2)*l['you']/2)*2}:{int((h-h2)*l['you']/2)*2}[p{i}];[{cur}][p{i}]overlay={x2}:{y2}:enable='{when[i]}':format=yuv420[u{i}]"); cur = f"u{i}"
+        for i, (l, a, b) in enumerate(lay):
+            X, Y, bw, bh = box(l, w, h); on = f"enable='{when[i]}'"
+            z = (min if l["whole"] and l["place"] != "corner" else max)(bw/l["w"], bh/l["h"]); up = math.ceil if z*l["w"] >= bw-1 and z*l["h"] >= bh-1 else math.floor; sw, sh = max(2, up(round(z*l["w"]/2, 3))*2), max(2, up(round(z*l["h"]/2, 3))*2)
+            src = "../"+l["file"]
+            if l["clear"] and l["place"] in HALF: src = f"f{i}.png"; ff("-i", self.work/l["file"], "-vf", "split[a][b];[a]drawbox=c=0x101114:t=fill:replace=1[c];[c][b]overlay=format=rgb,format=rgb24", "-frames:v", "1", "-update", "1", t/src)
+            more += (["-ss", f"{l['start']:.3f}", "-t", f"{(b-a)/f+.1:.3f}"] if l["kind"] == "video" else [])+["-i", src]; q = f"[{k}:v]"+(f"fps={f}," if l["kind"] == "video" else "")+f"scale={sw}:{sh}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuva420p"; k += 1
+            if sw >= bw and sh >= bh: q += f",crop={bw}:{bh}:{int((sw-bw)*l['pos']/2)*2}:{int((sh-bh)*l['pos']/2)*2}"
+            else: q += f",pad={bw}:{bh}:{(bw-sw)//4*2}:{(bh-sh)//4*2}:color={'black@0' if l['clear'] and l['place'] == 'full' else '0x101114'}"
+            q += ",setsar=1"
+            if l["place"] == "corner" and (l["round"] or not l["clear"]):
+                r = bw/2 if l["round"] else .04*min(w, h); d = f"hypot(max(abs(X+.5-W/2)-(W/2-{r:.2f})\\,0)\\,max(abs(Y+.5-H/2)-(H/2-{r:.2f})\\,0))-{r:.2f}"
+                ff("-f", "lavfi", "-i", f"color=black:s={bw}x{bh},format=gray,geq=lum='255*clip(.5-({d})\\,0\\,1)'", "-frames:v", "1", "-update", "1", t/f"m{i}.png"); more += ["-i", f"m{i}.png"]; q += f"[r{i}];[{k}:v]format=gray[g{i}];[r{i}][g{i}]alphamerge"; k += 1
+            G.append(q+f",setpts=PTS-STARTPTS+{a/f:.5f}/TB[l{i}];[{cur}][l{i}]overlay={X}:{Y}:eof_action=repeat:{on}:format=yuv420[v{i}]"); cur = f"v{i}"
+        (t/"graph.txt").write_text(";".join(G)+f";[1:v]format=rgba,fps={f},scale=out_color_matrix=bt709:out_range=tv,format=yuva420p[c];[{cur}][c]overlay=0:0:eof_action=repeat:format=yuv420,format=yuv420p[o]")
         ver = re.search(r"version n?(\d+)", run(tool("ffmpeg"), "-version").stdout.decode()); flag = "-/filter_complex" if not ver or int(ver[1]) >= 7 else "-filter_complex_script"
-        p = subprocess.Popen([tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-progress", "pipe:1", "-i", "../base.mp4", "-f", "concat", "-safe", "0", "-i", "list.txt", "-i", "mix.wav", flag, "graph.txt", "-map", "[o]", "-map", "2:a", "-af", f"aresample=192000,volume={g:.2f}dB,alimiter=limit=0.82:attack=4:release=60:level=false,aresample=48000", "-frames:v", str(total), "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "256k", "-t", f"{dur:.3f}", "-movflags", "+faststart", "new.mp4"], cwd=t, stdout=subprocess.PIPE, stderr=open(t/"error.txt", "wb"), **NOWIN)
+        p = subprocess.Popen([tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-progress", "pipe:1", "-i", "../base.mp4", "-f", "concat", "-safe", "0", "-i", "list.txt", "-i", "mix.wav", *more, flag, "graph.txt", "-map", "[o]", "-map", "2:a", "-af", f"aresample=192000,volume={g:.2f}dB,alimiter=limit=0.82:attack=4:release=60:level=false,aresample=48000", "-frames:v", str(total), "-c:v", "libx264", "-crf", "17", "-preset", "fast", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "256k", "-t", f"{dur:.3f}", "-movflags", "+faststart", "new.mp4"], cwd=t, stdout=subprocess.PIPE, stderr=open(t/"error.txt", "wb"), **NOWIN)
         for line in p.stdout:
             q = re.match(rb"frame=(\d+)", line)
             if q: self.busy = dict(pct=min(99, 5+94*int(q[1])//max(1, total)), state="picture")
@@ -321,7 +415,7 @@ class Edit:
         o += [line, "\nfalse starts found: "+(", ".join(f"words {a} to {b}" for a, b in self.repeats()) or "none")]
         lone = [q for q in self.info["sound"] if q[1]-q[0] >= .12 and not any(w["start"] < q[1] and w["end"] > q[0] for w in W)]
         if lone: o.append("sound without a word (um, breath, noise?): "+", ".join(f"{a:.2f}-{b:.2f}" for a, b in lone))
-        for k in ("captions", "zooms", "titles", "look", "levels", "music", "notes"): o.append(f"{k}: {json.dumps(s[k], ensure_ascii=False)}")
+        for k in ("captions", "zooms", "titles", "layers", "look", "levels", "music", "notes"): o.append(f"{k}: {json.dumps(s[k], ensure_ascii=False)}")
         o.append(f"last save: {json.dumps(self.busy)}" if self.busy else "not saved yet"); o.append("editor open in the browser: "+("yes" if time.time()-self.seen < 4 else "no")); return "\n".join(o)
 
 # ---------- the server, only for this computer ----------
@@ -361,6 +455,7 @@ def serve(video):
                 if u.path == "/": return self.file(UI/"index.html", "text/html; charset=utf-8")
                 if u.path in ("/editor.css", "/editor.js", "/icons.js", "/inter.woff2", "/logo.svg", "/logo-dark.svg"): return self.file(UI/u.path[1:], {"js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "woff2": "font/woff2", "svg": "image/svg+xml"}[u.path.rsplit(".", 1)[1]])
                 if u.path in ("/base.mp4", "/strip.jpg", "/music.m4a"): return self.file(E.work/u.path[1:])
+                if re.fullmatch(r"/L\d+\.(mp4|png|jpg)", u.path): return self.file(E.work/u.path[1:])
                 if u.path == "/saved.mp4" and getattr(E, "last", None): return self.file(E.last)
                 if u.path == "/api/all": return self.out(200, dict(session=E.session, info={k: v for k, v in E.info.items() if k != "video"}, name=E.video.stem, state=E.s, n=len(E.log), pauses=E.pauses()))
                 if u.path == "/api/new": E.seen = time.time(); n = int(q.get("since", ["0"])[0]); return self.out(200, dict(session=E.session, log=E.log[n:], n=len(E.log), busy=E.busy, undo=len(E.back), redo=len(E.fwd)))
@@ -370,6 +465,18 @@ def serve(video):
             except Exception as x: self.out(500, dict(error=str(x)))
         def do_POST(self):
             u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); size = int(self.headers.get("Content-Length") or 0)
+            if u.path == "/api/layer" and self.allowed() and size <= 3 << 30:       # a picture or video from the person's computer, straight to a file
+                p = E.work/("layer-in"+re.sub(r"[^\w.]", "", Path(q.get("name", ["x"])[0]).suffix)[:8])
+                try:
+                    with p.open("wb") as g:
+                        while size > 0:
+                            x = self.rfile.read(min(size, 1 << 20))
+                            if not x: raise Oops("the file did not arrive")
+                            g.write(x); size -= len(x)
+                    o = json.loads(q["o"][0]); return self.out(200, dict(said=[E.do(dict(o, op="layer", path=str(p), name=Path(q["name"][0]).stem), "You")]))
+                except Oops as x: self.close_connection = True; return self.out(400, dict(error=str(x)))
+                except (KeyError, ValueError, TypeError, AttributeError) as x: self.close_connection = True; return self.out(400, dict(error=f"I don't understand this: {x}"))
+                finally: p.unlink(missing_ok=True)
             if not self.allowed() or size > 80 << 20: self.close_connection = True; return self.out(403, dict(error="not allowed"))
             body = self.rfile.read(size)
             try:
@@ -425,7 +532,7 @@ def main():
             if not i:
                 try: _, words = prepare(video, w)
                 except Oops as x: stop(str(x))
-                write(w/"project.json", dict(words=words, next=0, cuts=[], captions=dict(on=False, style="yellow", size=1, y=.74, words=3), zooms=[], titles=[], look=dict(light=0, color=0), levels=dict(voice=1, music=.35), music=None, notes=[]))
+                write(w/"project.json", dict(words=words, next=0, cuts=[], captions=dict(on=False, style="yellow", size=1, y=.74, words=3), zooms=[], titles=[], layers=[], look=dict(light=0, color=0), levels=dict(voice=1, music=.35), music=None, notes=[]))
             (w/"running.json").unlink(missing_ok=True); log = open(w/"editor.log", "ab"); subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "serve", str(video)], stdin=subprocess.DEVNULL, stdout=log, stderr=log, **({"creationflags": 0x00000208} if os.name == "nt" else {"start_new_session": True}))
             for _ in range(100):
                 if (w/"running.json").exists() and (w/"running.json").stat().st_size: break
