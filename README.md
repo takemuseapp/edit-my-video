@@ -16,7 +16,7 @@ No account, no subscription, no upload. It runs on your computer.
 
 - **Cuts by words.** Click a word, press Cut, and it's gone from the video. Click it again to bring it back.
 - **Finds the mess.** One button cuts the long pauses, another cuts sentences you started twice.
-- **Captions** in four styles. The word being said lights up.
+- **Captions** in four styles. In the yellow one, the word being said lights up.
 - **Titles and zooms** that you drag around in the timeline.
 - **Light, color and music**, with the loudness set for posting.
 - **You and Claude in the same edit.** Change something yourself, then ask Claude for the rest. Undo works for both.
@@ -89,7 +89,7 @@ python3 ~/.claude/skills/edit-my-video/scripts/editor.py open take.mp4
 
 ## Good to know
 
-- Tested on a Mac with ffmpeg 9. On Linux with ffmpeg 8 we tested opening a video and cutting pauses. It's written to work on Windows too, but we haven't tried it there. If something breaks, open an issue.
+- Tested on a Mac with ffmpeg 9. On Linux with ffmpeg 8 we tested everything except the words. It's written to work on Windows too, but we haven't tried it there. If something breaks, open an issue.
 - The video above, 26 seconds in full HD, took 13 seconds to open and about 17 to save on our Mac. The longest one we tried was a little over 4 minutes, in 720p. Saving it took 39 seconds.
 - Captions are tested in English. With another whisper model it should find other languages, but we haven't checked how well.
 - Claude can't hear your video. Play it once before you post it.
