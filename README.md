@@ -1,8 +1,8 @@
 <a href="https://www.instagram.com/takemuse.app/"><picture><source media="(prefers-color-scheme: dark)" srcset="media/logo-dark.svg"><img src="media/logo-light.svg" alt="takemuse.app on Instagram" height="40"></picture></a>
 
-# Edit my video
+# Edit my video: a Claude video editing skill
 
-A free video editor made by [takeMuse.app](https://takemuse.app) that Claude works in with you. It opens in your browser, and you watch Claude cut your video, one cursor at a time.
+Edit my video is a free, open-source Claude video editing skill made by [takeMuse.app](https://takemuse.app/claude-video-editor-skill). It is a video editor that Claude Code works in with you: it opens in your browser, and you watch Claude cut your video, one cursor at a time.
 
 ![Claude cuts the pauses, adds captions and a title, then the video is saved](media/editor.gif)
 
@@ -47,7 +47,13 @@ https://github.com/user-attachments/assets/144c0f25-482e-4dbf-8ed6-4c523546c036
 
 ## Install
 
-In Claude Code, paste this:
+One command, with the [skills](https://skills.sh) installer:
+
+```bash
+npx skills add takemuseapp/edit-my-video -g
+```
+
+Or in Claude Code, paste this:
 
 > Install the skill from https://github.com/takemuseapp/edit-my-video into ~/.claude/skills, check what's missing on my computer, and ask me before you download anything.
 
@@ -108,6 +114,18 @@ python3 ~/.claude/skills/edit-my-video/scripts/editor.py open take.mp4
 - Claude can't hear your video. Play it once before you post it.
 - There is no music inside. Bring your own, and check that you may use it online.
 - Do you want a tilted box, big words with a pen line, or a number that counts up? Ask Claude for "words that move". That's a second tool in here, and it needs numpy and an ffmpeg that can draw text.
+
+## Questions
+
+**Can Claude edit videos?** Yes, but not in a normal chat. With this skill, Claude Code reads the words of your take, decides what to cut and makes the cuts in the editor while you watch. More in [Can Claude edit videos?](https://takemuse.app/blog/can-claude-edit-videos) on our blog.
+
+**Is this Claude video editing skill free?** Yes. The code is MIT, with no account and no subscription. You need Claude Code only if you want Claude to do the editing.
+
+**Is my video uploaded?** No. The editor runs on your computer and makes no connection to the internet. Claude reads the words of your video and may look at some pictures from it.
+
+**What kind of video is it for?** A video of somebody talking to the camera. It's not for making a video from nothing, and not for screen recordings without speech.
+
+**Can I use the editor without Claude?** Yes, see [Use it without Claude](#use-it-without-claude).
 
 ## License
 
